@@ -1,7 +1,7 @@
 # Etapa 1: instalar dependencias con Composer
 FROM composer:2 AS vendor
 WORKDIR /app
-COPY composer.json composer.lock ./
+COPY . .
 RUN composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist --ignore-platform-reqs
 
 # Etapa 2: imagen final con PHP
@@ -13,8 +13,7 @@ RUN apt-get update && apt-get install -y \
     && docker-php-ext-install pdo mbstring xml zip curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=vendor /app/vendor ./vendor
-COPY . .
+COPY --from=vendor /app ./
 
 RUN php artisan config:clear
 
