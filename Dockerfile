@@ -9,8 +9,8 @@ FROM php:8.2-cli
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y \
-    libzip-dev libxml2-dev unzip \
-    && docker-php-ext-install pdo mbstring xml zip curl \
+    libzip-dev libxml2-dev libonig-dev unzip libcurl4-openssl-dev \
+    && docker-php-ext-install mbstring xml zip curl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=vendor /app ./
