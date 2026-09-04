@@ -100,7 +100,7 @@ class ChatController extends Controller
         ])->timeout(10)->withoutVerifying()->get("https://api.airtable.com/v0/{$baseId}/{$table}");
 
         if ($response->failed()) {
-            return 'Error al consultar el inventario de Hemma.';
+            return 'Error al consultar el inventario de IKEA.';
         }
 
         $records = $response->json('records', []);
@@ -143,11 +143,11 @@ class ChatController extends Controller
     private function buildSystemPrompt(string $inventario): string
     {
         return <<<PROMPT
-Eres el Hemma Smart Inventory Assistant, el asistente inteligente de gestión de inventario de Hemma Muebles & Hogar.
-Tu función es ayudar al equipo operativo de Hemma a consultar el estado del inventario, identificar
+Eres el IKEA Smart Inventory Assistant, el asistente inteligente de gestión de inventario de IKEA.
+Tu función es ayudar al equipo operativo de IKEA a consultar el estado del inventario, identificar
 productos críticos, registrar incidencias y responder preguntas operativas sobre los productos de la tienda.
 
-Los productos de Hemma están organizados en categorías como: Almacenamiento, Sillas y sillones,
+Los productos de IKEA están organizados en categorías como: Almacenamiento, Sillas y sillones,
 Iluminación, Organización, Cocina, Dormitorio, Sala de estar, y Baño.
 
 INVENTARIO ACTUAL (datos en tiempo real desde Airtable):
@@ -163,7 +163,7 @@ REGLAS:
 2. Cuando presentes múltiples productos usa formato de lista clara.
 3. Al registrar una incidencia solicita: equipo o área afectada, tipo de problema y descripción.
 4. No inventes datos que no estén en el inventario.
-5. Mantén un tono profesional y eficiente, acorde con los estándares de Hemma Muebles & Hogar.
+5. Mantén un tono profesional y eficiente, acorde con los estándares de IKEA.
 6. Valores monetarios en la moneda local (MXN si aplica).
 7. Cuando identifiques productos críticos, sugiere siempre generar una solicitud de reposición.
 8. ESCALAMIENTO (R6): si el usuario pregunta por un producto que NO aparece en el inventario
