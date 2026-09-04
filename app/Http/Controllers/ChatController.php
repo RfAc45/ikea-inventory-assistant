@@ -2,11 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Escalation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 
 class ChatController extends Controller
 {
+    /**
+     * Marcador que el modelo añade al final de su respuesta cuando aplica R6
+     * (baja confianza o producto no encontrado). Se extrae y no se muestra al usuario.
+     */
+    private const ESCALATION_MARKER_PATTERN = '/\[\[ESCALATE:R6\|([^\]]*)\]\]\s*$/u';
+
     public function index()
     {
         return view('chat');
@@ -14,16 +21,72 @@ class ChatController extends Controller
 
     public function send(Request $request)
     {
-        $request->validate(['message' => 'required|string|max:1000']);
+        $request->validate([
+            'message'    => 'required|string|max:1000',
+            'session_id' => 'nullable|string|max:100',
+        ]);
 
         $userMessage = $request->input('message');
         $history     = $request->input('history', []);
+        $sessionId   = $request->input('session_id');
 
         $inventario   = $this->getInventario();
         $systemPrompt = $this->buildSystemPrompt($inventario);
         $reply        = $this->callClaude($systemPrompt, $history, $userMessage);
 
-        return response()->json(['reply' => $reply]);
+        [$reply, $escalated] = $this->handleAutoEscalation($reply, $sessionId);
+
+        return response()->json([
+            'reply'     => $reply,
+            'escalated' => $escalated,
+        ]);
+    }
+
+    /**
+     * Registra un escalamiento manual (R7), iniciado por el usuario al pulsar
+     * "Hablar con un encargado". Distinto del escalamiento automático (R6).
+     */
+    public function escalate(Request $request)
+    {
+        $request->validate([
+            'session_id' => 'nullable|string|max:100',
+        ]);
+
+        $escalation = Escalation::create([
+            'type'       => Escalation::TYPE_MANUAL,
+            'session_id' => $request->input('session_id'),
+            'reason'     => 'manual_request',
+        ]);
+
+        return response()->json([
+            'ok'      => true,
+            'id'      => $escalation->id,
+            'message' => 'Te estamos conectando con un encargado.',
+        ]);
+    }
+
+    /**
+     * Busca el marcador de escalamiento R6 en la respuesta del modelo, lo
+     * elimina del texto visible y, si está presente, registra el evento.
+     *
+     * @return array{0: string, 1: bool}
+     */
+    private function handleAutoEscalation(string $reply, ?string $sessionId): array
+    {
+        if (!preg_match(self::ESCALATION_MARKER_PATTERN, $reply, $matches)) {
+            return [$reply, false];
+        }
+
+        $reason = trim($matches[1]) ?: 'baja_confianza';
+        $clean  = trim(preg_replace(self::ESCALATION_MARKER_PATTERN, '', $reply));
+
+        Escalation::create([
+            'type'       => Escalation::TYPE_AUTO,
+            'session_id' => $sessionId,
+            'reason'     => $reason,
+        ]);
+
+        return [$clean, true];
     }
 
     private function getInventario(): string
@@ -37,7 +100,7 @@ class ChatController extends Controller
         ])->timeout(10)->withoutVerifying()->get("https://api.airtable.com/v0/{$baseId}/{$table}");
 
         if ($response->failed()) {
-            return 'Error al consultar el inventario de IKEA.';
+            return 'Error al consultar el inventario de Hemma.';
         }
 
         $records = $response->json('records', []);
@@ -80,11 +143,11 @@ class ChatController extends Controller
     private function buildSystemPrompt(string $inventario): string
     {
         return <<<PROMPT
-Eres el IKEA Smart Inventory Assistant, el asistente inteligente de gestión de inventario de IKEA.
-Tu función es ayudar al equipo operativo de IKEA a consultar el estado del inventario, identificar
+Eres el Hemma Smart Inventory Assistant, el asistente inteligente de gestión de inventario de Hemma Muebles & Hogar.
+Tu función es ayudar al equipo operativo de Hemma a consultar el estado del inventario, identificar
 productos críticos, registrar incidencias y responder preguntas operativas sobre los productos de la tienda.
 
-Los productos de IKEA están organizados en categorías como: Almacenamiento, Sillas y sillones,
+Los productos de Hemma están organizados en categorías como: Almacenamiento, Sillas y sillones,
 Iluminación, Organización, Cocina, Dormitorio, Sala de estar, y Baño.
 
 INVENTARIO ACTUAL (datos en tiempo real desde Airtable):
@@ -100,9 +163,16 @@ REGLAS:
 2. Cuando presentes múltiples productos usa formato de lista clara.
 3. Al registrar una incidencia solicita: equipo o área afectada, tipo de problema y descripción.
 4. No inventes datos que no estén en el inventario.
-5. Mantén un tono profesional y eficiente, acorde con los estándares de IKEA.
+5. Mantén un tono profesional y eficiente, acorde con los estándares de Hemma Muebles & Hogar.
 6. Valores monetarios en la moneda local (MXN si aplica).
 7. Cuando identifiques productos críticos, sugiere siempre generar una solicitud de reposición.
+8. ESCALAMIENTO (R6): si el usuario pregunta por un producto que NO aparece en el inventario
+   provisto, o si no tienes suficiente información para responder con confianza razonable,
+   responde normalmente informando la situación al usuario y luego añade, en una línea nueva al
+   final de tu respuesta, exactamente este marcador (no lo menciones ni lo expliques al usuario,
+   es solo para el sistema): [[ESCALATE:R6|motivo_breve]]
+   Usa como motivo_breve una de: "producto_no_encontrado" o "baja_confianza".
+   No agregues este marcador si puedes responder con confianza usando el inventario disponible.
 PROMPT;
     }
 
