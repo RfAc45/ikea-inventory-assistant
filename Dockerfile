@@ -18,4 +18,4 @@ COPY --from=vendor /app ./
 RUN php artisan config:clear
 
 EXPOSE 10000
-CMD php artisan config:cache && php artisan route:cache && php artisan serve --host=0.0.0.0 --port=${PORT:-10000}
+CMD touch database/database.sqlite && php artisan config:cache && php artisan route:cache && php artisan migrate --force && php artisan serve --host=0.0.0.0 --port=${PORT:-10000}
