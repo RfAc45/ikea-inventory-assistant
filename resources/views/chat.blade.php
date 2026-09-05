@@ -301,6 +301,15 @@
     <button class="sug-btn" onclick="send('Mostrar productos de Cocina')">
       <span class="sug-icon">🍽️</span> Cocina
     </button>
+    <button class="sug-btn" onclick="send('Mostrar productos de Dormitorio')">
+      <span class="sug-icon">🛏️</span> Dormitorio
+    </button>
+    <button class="sug-btn" onclick="send('Mostrar productos de Sala de estar')">
+      <span class="sug-icon">🛋️</span> Sala de estar
+    </button>
+    <button class="sug-btn" onclick="send('Mostrar productos de Baño')">
+      <span class="sug-icon">🛁</span> Baño
+    </button>
 
     <div class="sidebar-label">Operaciones</div>
     <button class="sug-btn" onclick="send('Registrar incidencia operativa')">
