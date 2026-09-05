@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Escalation;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Http;
 
 class ChatController extends Controller
@@ -58,10 +59,14 @@ class ChatController extends Controller
             'reason'     => 'manual_request',
         ]);
 
+        
+        // Simula el envío de la alerta por correo (integración simulada, ver Hito 2 §5.1)
+        Log::info("ALERTA [Escalamiento #{$escalation->id}]: encargado de reposición notificado.");
+
         return response()->json([
             'ok'      => true,
             'id'      => $escalation->id,
-            'message' => 'Te estamos conectando con un encargado.',
+            'message' => "Un encargado fue notificado (caso #{$escalation->id}). Puedes seguir usando el chat mientras revisa tu solicitud.",
         ]);
     }
 
