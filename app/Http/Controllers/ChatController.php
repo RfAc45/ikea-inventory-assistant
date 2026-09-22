@@ -15,6 +15,13 @@ class ChatController extends Controller
      */
     private const ESCALATION_MARKER_PATTERN = '/\[\[ESCALATE:R6\|([^\]]*)\]\]\s*$/u';
 
+    /**
+     * Detecta correos electrónicos en el texto del usuario (RNF03 / DPIA:
+     * minimización de datos). Control técnico independiente de las REGLAS
+     * del prompt, para no depender únicamente de que el modelo las siga.
+     */
+    private const EMAIL_PATTERN = '/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/u';
+
     public function index()
     {
         return view('chat');
@@ -27,7 +34,7 @@ class ChatController extends Controller
             'session_id' => 'nullable|string|max:100',
         ]);
 
-        $userMessage = $request->input('message');
+        $userMessage = $this->redactPersonalData($request->input('message'));
         $history     = $request->input('history', []);
         $sessionId   = $request->input('session_id');
 
@@ -92,6 +99,23 @@ class ChatController extends Controller
         ]);
 
         return [$clean, true];
+    }
+
+    /**
+     * Sustituye correos electrónicos detectados en el mensaje del usuario por
+     * un marcador neutro antes de que el texto llegue al modelo o a cualquier
+     * registro (Airtable / base de datos local). No guarda el dato real, solo
+     * deja constancia en el log de que se filtró un intento de incluirlo.
+     */
+    private function redactPersonalData(string $message): string
+    {
+        if (!preg_match(self::EMAIL_PATTERN, $message)) {
+            return $message;
+        }
+
+        Log::info('Privacidad (RNF03): se detectó y filtró un correo electrónico en el mensaje del usuario antes de enviarlo al modelo.');
+
+        return preg_replace(self::EMAIL_PATTERN, '[dato personal omitido]', $message);
     }
 
     private function getInventario(): string
@@ -185,6 +209,13 @@ REGLAS:
    es solo para el sistema): [[ESCALATE:R6|motivo_breve]]
    Usa como motivo_breve una de: "producto_no_encontrado" o "baja_confianza".
    No agregues este marcador si puedes responder con confianza usando el inventario disponible.
+10. PRIVACIDAD (RNF03): Si el usuario incluye en su mensaje un nombre propio, correo
+    electrónico, teléfono o cualquier otro dato personal identificable —especialmente al
+    registrar una incidencia—, NO lo repitas, NO confirmes que lo vas a almacenar, y NO lo
+    incluyas en el registro. En su lugar, responde indicando amablemente que no es necesario
+    ni recomendable incluir datos personales en el registro de incidencias, y continúa
+    registrando la incidencia únicamente con los datos operativos (producto, área, tipo de
+    problema, descripción).
 PROMPT;
     }
 
